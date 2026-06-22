@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AeroSim Pro | Canlı Havacılık Yönetimi</title>
+    
+    <!-- Leaflet CSS for World Map -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <!-- Chart.js Kütüphanesi -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Leaflet JS for World Map -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+</head>
+<body>
+    <!-- Dinamik Hava Durumu Arka Plan Katmanı -->
+    <div id="weatherOverlay" class="weather-overlay">
+        <div id="weatherParticles"></div>
+    </div>
+
+    <div class="background-elements">
+        <div class="blob blob-1"></div>
+        <div class="blob blob-2"></div>
+    </div>
+
+    <!-- Üst Menü (Canlı Veriler) -->
+    <nav class="top-nav glass-card">
+        <div class="nav-brand">✈️ Havayolu Sim</div>
+        <div class="nav-actions">
+            <button id="openGlobalMapBtn" class="secondary-btn" style="padding: 5px 15px; font-size: 0.9rem;">🗺️ Küresel Ağ</button>
+            <button id="openFleetBtn" class="secondary-btn" style="padding: 5px 15px; font-size: 0.9rem;">✈️ Filo Analizi</button>
+            <button id="openYieldBtn" class="secondary-btn" style="padding: 5px 15px; font-size: 0.9rem;">📉 Yield (Gelir) Analizi</button>
+            <button id="openHistoryBtn" class="secondary-btn" style="padding: 5px 15px; font-size: 0.9rem;">📜 Geçmiş</button>
+        </div>
+
+        <div class="live-data-container">
+            <div class="live-item clickable" id="usdChartBtn" title="30 Günlük Dolar Grafiğini Gör">
+                <span class="live-label">💵 USD/TRY (Tıkla):</span>
+                <span id="liveUsd" class="live-value loading">Yükleniyor...</span>
+            </div>
+            <div class="live-item clickable" id="fuelChartBtn" title="30 Günlük Yakıt Grafiğini Gör">
+                <span class="live-label">⛽ Jet A-1 Yakıt (Ton):</span>
+                <span id="liveFuel" class="live-value loading">Yükleniyor...</span>
+            </div>
+            <div class="live-item" title="Open-Meteo API anlık hava durumu">
+                <span class="live-label">📍 Hedef (<span id="destCode">LHR</span>):</span>
+                <span id="liveWeather" class="live-value loading">Yükleniyor...</span>
+            </div>
+            <div class="live-item" id="worldClockContainer" title="Canlı Dünya Saatleri" style="background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.3); perspective: 1000px; transform-style: preserve-3d; align-items: center; justify-content: center; padding: 5px 15px; border-radius: 8px; min-width: 120px;">
+                <span class="live-label" style="text-align: center;">🌍 <span id="worldClockCity">İstanbul</span>:</span>
+                <span id="worldClockTime" class="live-value" style="color: var(--success); font-family: monospace; font-size: 1.2rem; text-align: center;">--:--</span>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Grafik Modalı -->
+    <div id="chartModal" class="modal-overlay" style="display: none;">
+        <div class="modal-content glass-card">
+            <div class="modal-header">
+                <h3 id="modalTitle">30 Günlük Grafik</h3>
+                <button id="closeModalBtn" class="close-btn">&times;</button>
+            </div>
+            <div class="modal-body" style="position: relative; min-height: 400px;">
+                <canvas id="historicalChart"></canvas>
+                <div id="tv_chart_container" style="display: none; width: 100%; height: 400px;"></div>
+            </div>
+            <small class="modal-note" id="chartModalNote" style="color: #10b981;">* Veriler: Gecikmesiz %100 gerçek geçmiş piyasa verisidir.</small>
+        </div>
+    </div>
+
+    <!-- Geçmiş Modalı -->
+    <div id="historyModal" class="modal-overlay" style="display: none;">
+        <div class="modal-content glass-card" style="max-width: 800px;">
+            <div class="modal-header">
+                <h3>📜 Geçmiş Simülasyon Analizlerim</h3>
+                <button id="closeHistoryBtn" class="close-btn">&times;</button>
+            </div>
+            <div class="modal-body" style="height: auto; max-height: 400px; overflow-y: auto;">
+                <table class="history-table">
+                    <thead>
+                        <tr>
+                            <th>Tarih</th>
+                            <th>Rota</th>
+                            <th>Uçak</th>
+                            <th>Ort. Yolcu</th>
+                            <th>Doluluk</th>
+                            <th>Net Kâr (Günlük)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="historyTableBody">
+                        <!-- JS ile doldurulacak -->
+                    </tbody>
+                </table>
+            </div>
+            <div style="margin-top: 15px; text-align: right;">
+                <button id="clearHistoryBtn" class="secondary-btn" style="background: rgba(239, 68, 68, 0.2); color: #fca5a5; border-color: rgba(239, 68, 68, 0.4);">🗑️ Geçmişi Temizle</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="container main-container">
+        <header>
+            <h1>Rota ve Kapasite Planlama</h1>
+            <p>Canlı pazar verileri ve matematiksel talep projeksiyonu ile desteklenmiş karar aracı.</p>
+        </header>
+
+        <main>
+            <!-- GÖRSEL ROTA HARİTASI (RADAR) -->
+            <div class="flight-radar-container glass-card" style="margin-bottom: 30px; display: flex; align-items: center; justify-content: space-between; padding: 20px 40px; overflow: hidden; position: relative;">
+                <div class="radar-point origin" style="display: flex; flex-direction: column; align-items: center; gap: 5px; z-index: 5;">
+                    <div class="radar-pulse-ring"></div>
+                    <strong style="font-size: 1.5rem; color: #60a5fa;">IST</strong>
+                    <span style="font-size: 0.8rem; color: var(--text-muted);">İstanbul</span>
+                </div>
+                
+                <div class="radar-path" style="flex-grow: 1; margin: 0 40px; position: relative; height: 80px;">
+                    <!-- Kavisli Kesik Çizgi -->
+                    <svg viewBox="0 0 400 80" preserveAspectRatio="none" style="width: 100%; height: 100%; position: absolute; top: 0; left: 0;">
+                        <path id="flightArc" d="M 0,60 Q 200,-20 400,60" fill="none" stroke="rgba(16, 185, 129, 0.4)" stroke-width="2" stroke-dasharray="8,8" />
+                    </svg>
+                    
+                    <!-- Animasyonlu Uçak İkonu -->
+                    <div id="radarPlaneIcon" class="radar-plane-animate">✈️</div>
+                    
+                    <!-- Mesafe Yazısı -->
+                    <div id="radarDistanceText" style="position: absolute; bottom: 0; width: 100%; text-align: center; font-size: 0.85rem; color: var(--accent); font-weight: bold; z-index: 5;">-- km</div>
+                </div>
+                
+                <div class="radar-point destination" style="display: flex; flex-direction: column; align-items: center; gap: 5px; z-index: 5;">
+                    <div class="radar-pulse-ring dest-pulse"></div>
+                    <strong id="radarDestCodeDisplay" style="font-size: 1.5rem; color: var(--success);">LHR</strong>
+                    <span id="radarDestNameDisplay" style="font-size: 0.8rem; color: var(--text-muted);">Londra</span>
+                </div>
+            </div>
+
+            <!-- Kontrol Paneli -->
+            <section class="glass-card controls-section">
+                <h2>📊 Kontrol Edilebilir Faktörler</h2>
+                <div class="control-grid">
+                    
+                    <div class="input-group">
+                        <label for="routeSelect">Uçuş Rotası</label>
+                        <select id="routeSelect">
+                            <!-- JS dolduracak -->
+                        </select>
+                    </div>
+
+                    <div class="input-group">
+                        <label for="seasonSelect">Uçuş Sezonu (Mevsimsellik)</label>
+                        <select id="seasonSelect">
+                            <option value="bahar">Bahar / Güz (Standart Talep)</option>
+                            <option value="yaz">Yaz Sezonu (Turistik Talep Artışı)</option>
+                            <option value="kis">Kış Sezonu (Turistik Talep Düşüşü)</option>
+                        </select>
+                    </div>
+
+                    <div class="input-group">
+                        <label for="aircraftSelect">Uçak Tipi Seçimi</label>
+                        <select id="aircraftSelect">
+                            <option value="atr72">ATR 72-600 (Turboprop - 72 Koltuk)</option>
+                            <option value="e190">Embraer E190 (Bölgesel - 100 Koltuk)</option>
+                            <option value="a320">Airbus A320neo (Dar Gövde - 180 Koltuk)</option>
+                            <option value="b737">Boeing 737-800 (Dar Gövde - 189 Koltuk)</option>
+                            <option value="a330">Airbus A330-300 (Geniş Gövde - 277 Koltuk)</option>
+                            <option value="b787">Boeing 787-9 Dreamliner (Geniş Gövde - 290 Koltuk)</option>
+                            <option value="a350">Airbus A350-900 (Geniş Gövde - 315 Koltuk)</option>
+                            <option value="b777">Boeing 777-300ER (Geniş Gövde - 396 Koltuk)</option>
+                        </select>
+                    </div>
+
+                    <div class="input-group">
+                        <label>✈️ Optimize Edilmiş Gerçek Bilet Fiyatı</label>
+                        <div class="fixed-price-display" style="background: rgba(0,0,0,0.3); padding: 15px; border-radius: 8px; text-align: center; border: 1px solid var(--glass-border); margin-top: 5px;">
+                            <span id="ticketPriceVal" style="font-size: 2rem; font-weight: 700; color: var(--accent); text-shadow: 0 0 10px rgba(59, 130, 246, 0.5);">$150</span>
+                        </div>
+                        <div style="margin-top: 15px; background: rgba(59, 130, 246, 0.1); padding: 10px; border-radius: 6px; border: 1px solid rgba(59, 130, 246, 0.3); display: flex; align-items: center; justify-content: space-between;">
+                            <div>
+                                <strong style="color: #60a5fa; font-size: 0.95rem;">🤖 Yapay Zeka Fiyatlandırması (Yield Management)</strong>
+                                <small style="display: block; margin-top: 3px; color: #cbd5e1;">Talebe göre gün bazlı bilet fiyatlarını otomatik dalgalandırarak kârı maksimize eder.</small>
+                            </div>
+                            <label class="switch">
+                                <input type="checkbox" id="aiPricingToggle">
+                                <span class="slider round"></span>
+                            </label>
+                        </div>
+                    </div>
+
+                </div>
+                <!-- Yakıt fiyatını artık kullanıcı değil, canlı veri belirleyecek -->
+                <div class="info-box">
+                    💡 Not: Yakıt fiyatları üst menüdeki canlı piyasa verilerinden otomatik alınmaktadır.
+                </div>
+                
+                <button id="runSimulationBtn" class="primary-btn">✈️ Simülasyonu Başlat</button>
+            </section>
+
+            <!-- Sonuç Paneli -->
+            <section class="glass-card results-section" id="resultsSection" style="display: none;">
+                <div class="results-header">
+                    <h2>📈 Projeksiyon Sonuçları (Tek Seferlik Uçuş)</h2>
+                    <button id="downloadPdfBtn" class="secondary-btn">📄 Veriyi PDF İndir</button>
+                </div>
+                
+                <div class="stats-grid">
+                    <div class="stat-box">
+                        <h3>Tahmini Yolcu Sayısı</h3>
+                        <div class="stat-value" id="resPax">0</div>
+                        <div class="stat-sub">Kapasite: <span id="resCap">0</span></div>
+                    </div>
+                    <div class="stat-box">
+                        <h3>Doluluk Oranı (LF)</h3>
+                        <div class="stat-value" id="resLoad">0%</div>
+                        <div class="stat-sub">Verimlilik Göstergesi</div>
+                    </div>
+                    <div class="stat-box">
+                        <h3>Toplam Uçuş Maliyeti</h3>
+                        <div class="stat-value" id="resCost">$0</div>
+                        <div class="stat-sub" id="resCostTry">₺0</div>
+                    </div>
+                    <div class="stat-box highlight">
+                        <h3>Net Kâr / Zarar</h3>
+                        <div class="stat-value" id="resProfit">$0</div>
+                        <div class="stat-sub" id="resCargoInfo" style="color: #10b981; font-size: 0.75rem; margin-top: 5px;">Kargo Geliri: $0</div>
+                        <div class="stat-sub" id="resAncillaryInfo" style="color: #3b82f6; font-size: 0.75rem; margin-top: 5px;">Ek Gelirler: $0</div>
+                        <div class="stat-sub" id="resProfitTry" style="font-weight: 600; margin-top: 5px;">₺0</div>
+                    </div>
+                </div>
+
+                <!-- Görsel Analiz Bölümü -->
+                <div class="analysis-card full-width-card">
+                    <h3>✈️ Koltuk Doluluk Haritası (Yatay Düzen)</h3>
+                    <div class="seat-map-container" id="seatMapContainer">
+                        <!-- JS ile doldurulacak -->
+                    </div>
+                    <div class="seat-legend">
+                        <span class="legend-item"><span class="seat-dot occupied"></span> Dolu</span>
+                        <span class="legend-item"><span class="seat-dot empty"></span> Boş</span>
+                    </div>
+                </div>
+
+                <div class="insight-box" id="insightText">
+                    <!-- Javascript ile doldurulacak -->
+                </div>
+
+                <!-- Diğer Uçaklarla Karşılaştırma -->
+                <div class="comparison-section">
+                    <h3>🔄 Diğer Uçakları Seçseydiniz Ne Olurdu?</h3>
+                    <div class="comparison-grid" id="comparisonContainer">
+                        <!-- JS ile doldurulacak -->
+                    </div>
+                </div>
+
+                <!-- GERÇEK DÜNYA HARİTASI (Raporun Altında) -->
+                <div class="analysis-card full-width-card" style="margin-top: 30px;">
+                    <h3>🌍 Canlı Rota Haritası (Gerçek Konum)</h3>
+                    <div id="leafletMap" style="height: 400px; width: 100%; border-radius: 12px; z-index: 1;"></div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Toast Bildirim Konteyneri -->
+    <div id="toastContainer" class="toast-container"></div>
+
+    <!-- KÜRESEL ROTA AĞI MODALI -->
+    <div id="globalMapModal" class="modal-overlay" style="display: none;">
+        <div class="modal-content" style="max-width: 90vw; height: 90vh; display: flex; flex-direction: column;">
+            <div class="modal-header">
+                <h3>Küresel Rota Ağı ve Isı Haritası (İstanbul Merkezli)</h3>
+                <div style="display:flex; gap:10px; align-items:center;">
+                    <button id="gmSeasonSummer" class="primary-btn" style="padding: 5px 15px; font-size:0.9rem;">☀️ Yaz Talebi</button>
+                    <button id="gmSeasonWinter" class="secondary-btn" style="padding: 5px 15px; font-size:0.9rem;">❄️ Kış Talebi</button>
+                    <button id="closeGlobalMapBtn" class="close-btn" style="margin-left: 10px;">&times;</button>
+                </div>
+            </div>
+            <div id="globalMapContainer" style="flex: 1; width: 100%; border-radius: 12px; margin-top: 15px; background: #0b0f19;"></div>
+            <small style="color:var(--text-muted); margin-top:10px; text-align:center;">* Çizgi kalınlığı ve rengi seçili sezonun anlık potansiyel yolcu talebini (Isı Haritasını) temsil eder. Kırmızı: Yüksek, Mavi: Düşük Talep.</small>
+        </div>
+    </div>
+
+    <!-- FİLO LEASING VE AMORTİSMAN MODALI -->
+    <div id="fleetModal" class="modal-overlay" style="display: none;">
+        <div class="modal-content" style="max-width: 800px;">
+            <div class="modal-header">
+                <h3>Filo Leasing ve Amortisman Merkezi</h3>
+                <button id="closeFleetBtn" class="close-btn">&times;</button>
+            </div>
+            <div class="modal-body" style="max-height: 60vh; overflow-y: auto; margin-top: 15px;">
+                <table class="history-table">
+                    <thead>
+                        <tr>
+                            <th>Uçak Modeli</th>
+                            <th>Kapasite / Kargo</th>
+                            <th>Aylık Sabit Gider (Lease)</th>
+                            <th>Ortalama Sefer Kârı (Tahmini)</th>
+                            <th>Break-even (Kira Çıkarma)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="fleetTableBody">
+                        <!-- JS ile dinamik doldurulacak -->
+                    </tbody>
+                </table>
+                <small style="color:var(--text-muted); display:block; margin-top:10px;">* <strong>Break-even:</strong> Uçağın sadece sabit leasing/kiralama masrafını amorti etmesi için ayda en az kaç sefer yapması gerektiğini gösterir. Uzun menzilli devasa uçakların kira masrafını çıkarmak için çok yüksek kâr marjlı uzun rotalarda uçması gerekir.</small>
+            </div>
+        </div>
+    </div>
+
+    <!-- YIELD MANAGEMENT MODALI -->
+    <div id="yieldModal" class="modal-overlay" style="display: none;">
+        <div class="modal-content" style="max-width: 800px;">
+            <div class="modal-header">
+                <h3>Gelir Yönetimi (Yield Management) Analizörü</h3>
+                <button id="closeYieldBtn" class="close-btn">&times;</button>
+            </div>
+            <div class="modal-body" style="margin-top: 15px; max-height: 70vh; overflow-y: auto;">
+                <div style="display: flex; gap: 15px; margin-bottom: 20px;">
+                    <div style="flex: 1;">
+                        <label style="color:var(--text-muted); font-size:0.9rem; display:block; margin-bottom:5px;">Rota Seçimi:</label>
+                        <select id="yieldRouteSelect" style="width:100%; padding:8px; border-radius:5px; background:rgba(15,23,42,0.8); color:#fff; border:1px solid var(--glass-border);">
+                            <!-- JS dolduracak -->
+                        </select>
+                    </div>
+                    <div style="flex: 1;">
+                        <label style="color:var(--text-muted); font-size:0.9rem; display:block; margin-bottom:5px;">Sezon:</label>
+                        <select id="yieldSeasonSelect" style="width:100%; padding:8px; border-radius:5px; background:rgba(15,23,42,0.8); color:#fff; border:1px solid var(--glass-border);">
+                            <option value="yaz">Yaz Sezonu</option>
+                            <option value="kis">Kış Sezonu</option>
+                        </select>
+                    </div>
+                </div>
+                
+                <div style="background: rgba(15,23,42,0.8); border: 1px solid var(--glass-border); border-radius: 12px; padding: 15px; position: relative;">
+                    <canvas id="yieldChartCanvas" width="800" height="400"></canvas>
+                </div>
+                
+                <small style="color:var(--text-muted); display:block; margin-top:10px;">* Eğri (Mavi), bilet fiyatını artırdığınızda yolcu talebinin rota esnekliğine (Elasticity) göre nasıl düşeceğini gösterir. Sütun (Yeşil), o fiyattaki tahmini Brüt Bilet Gelirini gösterir. En yüksek yeşil sütun, kârı maksimize edecek "Tepe Noktasını (Sweet Spot)" temsil eder.</small>
+            </div>
+        </div>
+    </div>
+
+    <!-- jsPDF ve autotable -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js"></script>
+    
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <script src="script.js"></script>
+</body>
+</html>
